@@ -8,6 +8,7 @@ import {
   matchDateKey,
   groupMatchesByDate,
   sortByDate,
+  sortByDateDesc,
   matchRoundNum,
   matchRoundLabel,
   buildDisplayGroups,
@@ -109,4 +110,18 @@ test('buildDisplayGroups: dated first, then undated under their giomata', () => 
   // Undated under their giomata
   assert.equal(groups[2].label, 'Giornata 1');
   assert.deepEqual(groups[2].matches.map(m => m.id), ['A1', 'A2']);
+});
+
+test('sortByDateDesc orders played matches newest-date first regardless of round order', () => {
+  const matches = [
+    { id: 'r1-new', roundNum: 1, date: '2026-12-17' },
+    { id: 'r5-nodate', roundNum: 5, date: '' },
+    { id: 'r12-new2', roundNum: 12, date: '2026-12-17' },
+    { id: 'r29-old', roundNum: 29, date: '2026-10-12' },
+    { id: 'r20-mid', roundNum: 20, date: '2026-12-09' }
+  ];
+  assert.deepEqual(
+    sortByDateDesc(matches).map(m => m.id),
+    ['r12-new2', 'r1-new', 'r20-mid', 'r29-old', 'r5-nodate']
+  );
 });

@@ -43,6 +43,34 @@ begin
     raise exception 'Malformed data was accepted';
   exception when invalid_parameter_value then null;
   end;
+  -- Participation fields are whitelisted and validated.
+  after_revision := public.save_tournament_edition(
+    2026::smallint,
+    jsonb_set(
+      edition,
+      '{teams,0}',
+      (edition->'teams'->0) || '{"status":"withdrawn","playoffEligible":false,"statusNote":"Test note"}'::jsonb
+    ),
+    after_revision
+  );
+  begin
+    perform public.save_tournament_edition(
+      2026::smallint,
+      jsonb_set(edition, '{teams,0,status}', '"invalid"'::jsonb),
+      after_revision
+    );
+    raise exception 'Invalid team status was accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.save_tournament_edition(
+      2026::smallint,
+      jsonb_set(edition, '{teams,0,statusNote}', to_jsonb(repeat('x', 161))),
+      after_revision
+    );
+    raise exception 'Overlong statusNote was accepted';
+  exception when invalid_parameter_value then null;
+  end;
 end;
 $$;
 -- A signed-in account outside the allowlist still cannot save.

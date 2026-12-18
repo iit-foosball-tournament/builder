@@ -5,7 +5,9 @@ export const MAX_TEAM_PHOTO_BYTES = 5 * 1024 * 1024;
 const PHOTO_PATH = /^teams\/[a-zA-Z0-9_-]{1,80}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|webp)$/i;
 const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const ROOT_KEYS = ['year', 'name', 'subtitle', 'location', 'accessHours', 'isFinished', 'organizers', 'teams', 'matches', 'rounds', 'knockout', 'customTrophies', 'rulesIt', 'rulesEn', 'roundDates'];
-const TEAM_KEYS = ['id', 'num', 'name', 'logoColor', 'player1', 'player2', 'photo'];
+const TEAM_KEYS = ['id', 'num', 'name', 'logoColor', 'player1', 'player2', 'photo', 'status', 'playoffEligible', 'statusNote'];
+const TEAM_STATUSES = ['active', 'withdrawn'];
+export const MAX_STATUS_NOTE_LENGTH = 160;
 const MATCH_KEYS = ['id', 'name', 'round', 'roundNum', 'matchNum', 'team1', 'team2', 'score1', 'score2', 'status', 'date', 'time', 'pitch'];
 
 function asError(error, fallbackMessage) {
@@ -43,6 +45,13 @@ function validMatch(match) {
       (typeof match[key] === 'number' && Number.isFinite(match[key])));
 }
 
+// Participation fields (see standings.js): all optional, closed values, bounded note.
+function validParticipation(team) {
+  return (team.status === undefined || TEAM_STATUSES.includes(team.status)) &&
+    (team.playoffEligible === undefined || typeof team.playoffEligible === 'boolean') &&
+    (team.statusNote === undefined || (string(team.statusNote) && team.statusNote.length <= MAX_STATUS_NOTE_LENGTH));
+}
+
 export function isTeamPhotoPath(path) {
   return typeof path === 'string' && PHOTO_PATH.test(path);
 }
@@ -64,7 +73,8 @@ export function validateEdition(edition) {
       (edition.isFinished !== undefined && typeof edition.isFinished !== 'boolean') ||
       !edition.teams.every(team => object(team) && keys(team, TEAM_KEYS) &&
         string(team.name) && optionalStrings(team, ['id', 'logoColor', 'player1', 'player2', 'photo']) &&
-        optionalNumbers(team, ['num']) && (team.photo === undefined || team.photo === '' || isTeamPhotoPath(team.photo))) ||
+        optionalNumbers(team, ['num']) && validParticipation(team) &&
+        (team.photo === undefined || team.photo === '' || isTeamPhotoPath(team.photo))) ||
       !edition.matches.every(validMatch) ||
       (edition.knockout !== undefined && (!object(edition.knockout) ||
         !Object.values(edition.knockout).every(validMatch))) ||

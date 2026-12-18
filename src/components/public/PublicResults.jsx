@@ -1,8 +1,14 @@
 import { useState, useMemo } from 'react';
 import { Flame, Filter, Search, Shield, Clock, Trophy } from 'lucide-react';
 import { formatDateLabel, matchDate, hasDate, matchDateKey, groupMatchesByDate, matchRoundLabel, NO_DATE } from '../../roundDates';
+import { buildTeamLookup, isWithdrawn, findTeam } from '../../standings';
 
 function PublicResults({ edition, getTeamColor, t, lang }) {
+  const lookup = useMemo(() => buildTeamLookup(edition.teams), [edition.teams]);
+  // Results already played against a withdrawn team stay valid; just flag the team.
+  const withdrawnTag = name => isWithdrawn(findTeam(lookup, name)) && (
+    <span className="participation-badge is-withdrawn" title={t.withdrawnExplain}>{t.withdrawnBadge}</span>
+  );
   const [selectedDate, setSelectedDate] = useState('all');
   const [selectedTeam, setSelectedTeam] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -163,6 +169,7 @@ function PublicResults({ edition, getTeamColor, t, lang }) {
                           <div className="score-team-info">
                             <span className="team-dot" style={{ backgroundColor: getTeamColor(m.team1) }}></span>
                             <span className="score-team-name">{m.team1}</span>
+                            {withdrawnTag(m.team1)}
                           </div>
                           <span className={`score-badge ${team1Won ? 'score-winner' : ''}`}>{s1}</span>
                         </div>
@@ -172,6 +179,7 @@ function PublicResults({ edition, getTeamColor, t, lang }) {
                           <div className="score-team-info">
                             <span className="team-dot" style={{ backgroundColor: getTeamColor(m.team2) }}></span>
                             <span className="score-team-name">{m.team2}</span>
+                            {withdrawnTag(m.team2)}
                           </div>
                           <span className={`score-badge ${team2Won ? 'score-winner' : ''}`}>{s2}</span>
                         </div>

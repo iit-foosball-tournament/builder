@@ -14,7 +14,7 @@ function ColleagueGuide() {
         <div className="card" style={{ borderLeft: '6px solid #0284c7' }}>
           <div className="card-body">
             <h4><Users className="inline-icon mr-2" /> Aggiorna risultati, squadre o foto</h4>
-            <p>Apri la scheda corrispondente e modifica i campi. Le foto selezionate restano nel tuo browser fino al salvataggio: controlla l’anteprima. Non chiudere la pagina prima di salvare.</p>
+            <p>Apri la scheda corrispondente e modifica i campi. In «Squadre &amp; Foto» puoi anche segnare una squadra come <strong>Ritirata dal torneo</strong> (disabilita le partite future e la sposta in fondo) o <strong>Esclusa dalla fase finale</strong> (mantiene i punti ma libera il posto playoff per la squadra successiva). Le foto selezionate restano nel tuo browser fino al salvataggio.</p>
           </div>
         </div>
 

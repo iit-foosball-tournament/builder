@@ -1,8 +1,9 @@
-import React from 'react';
-import { Award, Trophy, CheckCircle, ShieldAlert } from 'lucide-react';
+import { Award, CheckCircle } from 'lucide-react';
+import { PLAYOFF_SPOTS, playoffTeams, resolveKnockoutMatch } from '../../standings';
 
 function KnockoutEditor({ knockout = {}, standings = [], onUpdateKnockout }) {
-  const top8Teams = standings.slice(0, 8);
+  // Seeds are the qualifying teams: withdrawn and playoff-ineligible teams are skipped.
+  const top8Teams = playoffTeams(standings).slice(0, PLAYOFF_SPOTS);
 
   const stagesList = [
     { key: 'qf1', title: 'QF1: 1ª Classificata vs 8ª Classificata', defaultT1: top8Teams[0]?.name || '1ª Classificata', defaultT2: top8Teams[7]?.name || '8ª Classificata' },
@@ -14,6 +15,25 @@ function KnockoutEditor({ knockout = {}, standings = [], onUpdateKnockout }) {
     { key: 'f3p', title: 'Finale 3°/4° Posto: Perdente SF1 vs Perdente SF2', defaultT1: 'Perdente SF1', defaultT2: 'Perdente SF2' },
     { key: 'fin', title: 'Finalissima 1°/2° Posto: Vincente SF1 vs Vincente SF2', defaultT1: 'Vincente SF1', defaultT2: 'Vincente SF2' }
   ];
+
+  const hasProjectedSlots = ['qf1', 'qf2', 'qf3', 'qf4'].some(key => {
+    const r = resolveKnockoutMatch(knockout[key], top8Teams);
+    return r.projected1 || r.projected2;
+  });
+
+  const handleApplyCurrentSeeds = () => {
+    ['qf1', 'qf2', 'qf3', 'qf4'].forEach(key => {
+      const current = knockout[key] || {};
+      const resolved = resolveKnockoutMatch(current, top8Teams);
+      if (resolved.projected1 || resolved.projected2) {
+        onUpdateKnockout(key, {
+          ...current,
+          team1: resolved.team1,
+          team2: resolved.team2
+        });
+      }
+    });
+  };
 
   const handleScoreUpdate = (key, s1, s2) => {
     const current = knockout[key] || {};
@@ -31,16 +51,17 @@ function KnockoutEditor({ knockout = {}, standings = [], onUpdateKnockout }) {
 
   const handleTeamNameUpdate = (key, t1, t2) => {
     const current = knockout[key] || {};
+    const resolved = resolveKnockoutMatch(current, top8Teams);
     onUpdateKnockout(key, {
       ...current,
-      team1: t1 !== undefined ? t1 : current.team1,
-      team2: t2 !== undefined ? t2 : current.team2
+      team1: t1 !== undefined ? t1 : (current.team1 ? resolved.team1 : current.team1),
+      team2: t2 !== undefined ? t2 : (current.team2 ? resolved.team2 : current.team2)
     });
   };
 
   return (
     <div className="knockout-editor-container">
-      <div className="card-header-banner">
+      <div className="card-header-banner" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h3><Award className="inline-icon mr-2 text-warning" /> Gestione Fase Finale Playoff (Top 8)</h3>
           <p className="subtitle">
@@ -48,23 +69,32 @@ function KnockoutEditor({ knockout = {}, standings = [], onUpdateKnockout }) {
             Ricorda che nei playoff non è previsto il pareggio (regola dei vantaggi di 2 gol sul 9-9).
           </p>
         </div>
+        {hasProjectedSlots && (
+          <button type="button" className="cta-btn outline-btn btn-sm" onClick={handleApplyCurrentSeeds}>
+            Fissa squadre dalla classifica attuale
+          </button>
+        )}
       </div>
 
       <div className="knockout-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', gap: '16px' }}>
         {stagesList.map(({ key, title, defaultT1, defaultT2 }) => {
           const match = knockout[key] || {};
-          const team1 = match.team1 || defaultT1;
-          const team2 = match.team2 || defaultT2;
+          const resolved = resolveKnockoutMatch(match, top8Teams);
+          const team1 = resolved.projected1 ? resolved.team1 : (match.team1 || defaultT1);
+          const team2 = resolved.projected2 ? resolved.team2 : (match.team2 || defaultT2);
           const s1 = match.score1 !== null && match.score1 !== undefined ? match.score1 : '';
           const s2 = match.score2 !== null && match.score2 !== undefined ? match.score2 : '';
           const isPlayed = match.status === 'played';
+          const isProjected = !isPlayed && (resolved.projected1 || resolved.projected2);
 
           return (
             <div key={key} className="card knockout-card" style={{ borderLeft: isPlayed ? '6px solid #eab308' : '6px solid #cbd5e1', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
                 <strong style={{ fontSize: '13px', color: '#1e293b' }}>{title}</strong>
                 {isPlayed ? (
                   <span className="badge badge-accent"><CheckCircle size={12} /> Concluso</span>
+                ) : isProjected ? (
+                  <span className="badge badge-primary">Proiezione attuale</span>
                 ) : (
                   <span className="badge badge-subtle">Da disputare</span>
                 )}

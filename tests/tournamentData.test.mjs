@@ -83,10 +83,29 @@ test('schema rejects unknown keys, leaked emails, render-crashing members and em
     { ...edition, knockout: { final: null } },
     { ...edition, knockout: { final: { team1: 'A', team2: 7 } } },
     { ...edition, organizers: [{ name: 'X', privateEmail: 'private' }] },
-    { ...edition, rounds: [null] }
+    { ...edition, rounds: [null] },
+    { ...edition, teams: [{ name: 'X', status: 'retired' }] },
+    { ...edition, teams: [{ name: 'X', status: true }] },
+    { ...edition, teams: [{ name: 'X', playoffEligible: 'no' }] },
+    { ...edition, teams: [{ name: 'X', statusNote: 7 }] },
+    { ...edition, teams: [{ name: 'X', statusNote: 'x'.repeat(161) }] }
   ];
   for (const bad of variants) assert.throws(() => validateEdition(bad), /non sono validi/);
   assert.doesNotThrow(() => validateEdition({ ...edition, teams: [{ name: 'X', photo }] }));
+  assert.doesNotThrow(() => validateEdition({ ...edition, teams: [
+    { name: 'X', status: 'withdrawn', statusNote: 'Ritirata a dicembre' },
+    { name: 'Y', status: 'active', playoffEligible: false, statusNote: 'x'.repeat(160) }
+  ] }));
+});
+
+test('participation migration mirrors the client schema server-side', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261216170000_allow_team_participation.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'status','playoffEligible','statusNote'/);
+  assert.match(sql, /not in \('active', 'withdrawn'\)/);
+  assert.match(sql, /'playoffEligible'\) <> 'boolean'/);
+  assert.match(sql, /char_length\(item->>'statusNote'\) > 160/);
+  assert.match(sql, /'roundDates'/); // keeps the previous contract
+  assert.match(sql, /revoke all on function private\.validate_tournament_edition/);
 });
 
 test('RPC owns revision, author, time and insert/update paths', async () => {

@@ -56,6 +56,18 @@ export function sortByDate(matches) {
   });
 }
 
+// Sort dated matches newest-first (undated at the end), preserving reverse array order on date ties.
+export function sortByDateDesc(matches) {
+  return [...(matches || [])].reverse().sort((a, b) => {
+    const aKey = matchDateKey(a);
+    const bKey = matchDateKey(b);
+    if (aKey === bKey) return 0;
+    if (aKey === NO_DATE) return 1;
+    if (bKey === NO_DATE) return -1;
+    return bKey > aKey ? 1 : -1;
+  });
+}
+
 export function formatDateLabel(iso, lang = 'it') {
   const d = parseDateIso(iso);
   if (!d) return iso;

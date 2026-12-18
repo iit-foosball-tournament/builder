@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Trophy, Award, Info, CheckCircle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { lastQualifyingIndex, playoffTeams, resolveKnockoutMatch } from '../../standings';
 
 // Knockout matches are stored in edition.knockout keyed qf1..fin with simple team-name fields.
 // The public bracket is rendered directly from that real data model.
@@ -10,26 +11,29 @@ const KO_KEYS = {
   third_place: ['f3p']
 };
 
-function KnockoutMatchCard({ match, getTeamColor }) {
+function KnockoutMatchCard({ match, qualifyingTeams, getTeamColor, t }) {
   const played = match && match.status === 'played';
+  const resolved = resolveKnockoutMatch(match, qualifyingTeams);
+  const isProjected = !played && (resolved.projected1 || resolved.projected2);
   const s1 = played ? parseInt(match.score1, 10) : null;
   const s2 = played ? parseInt(match.score2, 10) : null;
   const t1w = played && s1 !== null && s2 !== null && s1 > s2;
   const t2w = played && s1 !== null && s2 !== null && s2 > s1;
-  const name1 = match ? match.team1 : '—';
-  const name2 = match ? match.team2 : '—';
+  const name1 = resolved.team1;
+  const name2 = resolved.team2;
   return (
-    <div className="result-match-card ko-match-card">
+    <div className={`result-match-card ko-match-card${isProjected ? ' is-projected' : ''}`}>
       <div className="result-meta-top">
-        <span className={`status-pill ${played ? 'played' : 'scheduled'}`}>
+        <span className={`status-pill ${played ? 'played' : isProjected ? 'projected' : 'scheduled'}`}>
           {played ? <CheckCircle size={12} /> : <Clock size={12} />}
-          {played ? 'Concluso' : 'Da disputare'}
+          {played ? (t?.koStatusPlayed || 'Concluso') : isProjected ? (t?.koProjectedPill || 'Proiezione attuale') : (t?.koStatusScheduled || 'Da disputare')}
         </span>
       </div>
       <div className="result-scoreboard">
         <div className={`score-team-row ${t1w ? 'winner-row' : ''}`}>
           <div className="score-team-info">
             <span className="team-dot" style={{ backgroundColor: getTeamColor(name1) }}></span>
+            {resolved.seed1 && <span className="ko-seed-pill">#{resolved.seed1}</span>}
             <span className="score-team-name">{name1}</span>
           </div>
           <span className={`score-badge ${t1w ? 'score-winner' : ''}`}>{played ? s1 : '–'}</span>
@@ -37,6 +41,7 @@ function KnockoutMatchCard({ match, getTeamColor }) {
         <div className={`score-team-row ${t2w ? 'winner-row' : ''}`}>
           <div className="score-team-info">
             <span className="team-dot" style={{ backgroundColor: getTeamColor(name2) }}></span>
+            {resolved.seed2 && <span className="ko-seed-pill">#{resolved.seed2}</span>}
             <span className="score-team-name">{name2}</span>
           </div>
           <span className={`score-badge ${t2w ? 'score-winner' : ''}`}>{played ? s2 : '–'}</span>
@@ -46,8 +51,9 @@ function KnockoutMatchCard({ match, getTeamColor }) {
   );
 }
 
-function KnockoutBracketView({ edition, getTeamColor }) {
+function KnockoutBracketView({ edition, standings = [], getTeamColor, t }) {
   const knockout = edition && edition.knockout ? edition.knockout : {};
+  const qualifyingTeams = playoffTeams(standings);
   const knockoutRounds = (edition && Array.isArray(edition.rounds) ? edition.rounds : [])
     .filter(rd => rd && rd.type === 'knockout');
   const columns = knockoutRounds
@@ -67,24 +73,47 @@ function KnockoutBracketView({ edition, getTeamColor }) {
     }
   }
   if (columns.length === 0) return null;
+  const hasProjection = columns.some(col => col.matches.some(m => {
+    if (m && m.status === 'played') return false;
+    const r = resolveKnockoutMatch(m, qualifyingTeams);
+    return r.projected1 || r.projected2;
+  }));
   return (
-    <div className="ko-bracket">
-      {columns.map(col => (
-        <div className="ko-column" key={col.label}>
-          <h4 className="ko-column-title">{col.label}</h4>
-          <div className="ko-column-matches">
-            {col.matches.map((m, idx) => (
-              <KnockoutMatchCard key={m.id || `${col.label}-${idx}`} match={m} getTeamColor={getTeamColor} />
-            ))}
-          </div>
+    <div>
+      {hasProjection && (
+        <div className="ko-projection-notice">
+          <Info size={15} />
+          <span>{t?.koProjectionNotice}</span>
         </div>
-      ))}
+      )}
+      <div className="ko-bracket">
+        {columns.map(col => (
+          <div className="ko-column" key={col.label}>
+            <h4 className="ko-column-title">{col.label}</h4>
+            <div className="ko-column-matches">
+              {col.matches.map((m, idx) => (
+                <KnockoutMatchCard
+                  key={m.id || `${col.label}-${idx}`}
+                  match={m}
+                  qualifyingTeams={qualifyingTeams}
+                  getTeamColor={getTeamColor}
+                  t={t}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 function PublicStandings({ edition, standings = [], getTeamColor, t }) {
   const [showBracket, setShowBracket] = useState(true);
+  const cutoffIdx = lastQualifyingIndex(standings);
+  const firstWithdrawnIdx = standings.findIndex(row => row.withdrawn);
+  const hasIneligible = standings.some(row => row.playoffIneligible);
+  const hasWithdrawn = firstWithdrawnIdx !== -1;
 
   return (
     <div className="standings-page">
@@ -108,6 +137,18 @@ function PublicStandings({ edition, standings = [], getTeamColor, t }) {
             <span className="legend-marker mid-zone"></span>
             <span>{t.legendRegular}</span>
           </div>
+          {hasIneligible && (
+            <div className="legend-item">
+              <span className="participation-badge is-ineligible legend-badge">{t.playoffIneligibleBadge}</span>
+              <span>{t.legendIneligible}</span>
+            </div>
+          )}
+          {hasWithdrawn && (
+            <div className="legend-item">
+              <span className="participation-badge is-withdrawn legend-badge">{t.withdrawnBadge}</span>
+              <span>{t.legendWithdrawn}</span>
+            </div>
+          )}
         </div>
         <div className="points-rule-box">
           <Info size={14} />
@@ -135,17 +176,35 @@ function PublicStandings({ edition, standings = [], getTeamColor, t }) {
             </thead>
             <tbody>
               {standings.map((team, idx) => {
-                const pos = idx + 1;
-                const isPlayoffZone = pos <= 8;
-                const isEighthCutoff = pos === 8;
+                const pos = team.position;
+                const isPlayoffZone = team.qualifies;
+                const isCutoff = idx === cutoffIdx && idx < standings.length - 1;
+                const rowClass = [
+                  'standings-row',
+                  isPlayoffZone ? 'playoff-zone' : '',
+                  isCutoff ? 'playoff-border-bottom' : '',
+                  team.withdrawn ? 'is-withdrawn' : '',
+                  team.playoffIneligible ? 'is-ineligible' : ''
+                ].filter(Boolean).join(' ');
 
                 return (
                   <React.Fragment key={team.id || team.name || idx}>
-                    <tr className={`standings-row ${isPlayoffZone ? 'playoff-zone' : ''} ${isEighthCutoff ? 'playoff-border-bottom' : ''}`}>
+                    {idx === firstWithdrawnIdx && (
+                      <tr className="withdrawn-divider-row">
+                        <td colSpan="10">
+                          <div className="withdrawn-line-label">{t.legendWithdrawn}</div>
+                        </td>
+                      </tr>
+                    )}
+                    <tr className={rowClass} aria-disabled={team.withdrawn || undefined}>
                       <td className="td-pos">
-                        <span className={`rank-badge ${pos <= 3 ? `top-three top-${pos}` : isPlayoffZone ? 'top-eight' : ''}`}>
-                          {pos}
-                        </span>
+                        {pos === null ? (
+                          <span className="rank-badge rank-badge-withdrawn" title={t.withdrawnBadge}>–</span>
+                        ) : (
+                          <span className={`rank-badge ${pos <= 3 && isPlayoffZone ? `top-three top-${pos}` : isPlayoffZone ? 'top-eight' : ''}`}>
+                            {pos}
+                          </span>
+                        )}
                       </td>
                       <td className="text-left td-team font-bold">
                         <div className="team-cell-content">
@@ -154,7 +213,17 @@ function PublicStandings({ edition, standings = [], getTeamColor, t }) {
                             style={{ backgroundColor: team.logoColor || getTeamColor(team.name) }}
                           ></span>
                           <span className="team-name-text">{team.name}</span>
-                          {pos <= 8 && <span className="playoff-indicator-badge">Q</span>}
+                          {isPlayoffZone && <span className="playoff-indicator-badge">Q</span>}
+                          {team.playoffIneligible && (
+                            <span className="participation-badge is-ineligible" title={team.statusNote || t.playoffIneligibleExplain}>
+                              {t.playoffIneligibleBadge}
+                            </span>
+                          )}
+                          {team.withdrawn && (
+                            <span className="participation-badge is-withdrawn" title={team.statusNote || t.withdrawnExplain}>
+                              {t.withdrawnBadge}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="td-num">{team.played || 0}</td>
@@ -168,7 +237,7 @@ function PublicStandings({ edition, standings = [], getTeamColor, t }) {
                       </td>
                       <td className="td-pts font-extrabold">{team.points || 0}</td>
                     </tr>
-                    {isEighthCutoff && (
+                    {isCutoff && (
                       <tr className="cutoff-divider-row">
                         <td colSpan="10">
                           <div className="cutoff-line-label">
@@ -210,7 +279,7 @@ function PublicStandings({ edition, standings = [], getTeamColor, t }) {
 
           {showBracket && (
             <div className="card-body">
-              <KnockoutBracketView edition={edition} getTeamColor={getTeamColor} />
+              <KnockoutBracketView edition={edition} standings={standings} getTeamColor={getTeamColor} t={t} />
             </div>
           )}
         </div>

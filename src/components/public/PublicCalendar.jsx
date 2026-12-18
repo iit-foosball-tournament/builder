@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Calendar, Filter, Search, MapPin, Clock, Shield } from 'lucide-react';
 import { formatDateLabel, matchDate, hasDate, matchDateKey, buildDisplayGroups, NO_DATE } from '../../roundDates';
+import { buildTeamLookup, isVoidMatch } from '../../standings';
 
 function PublicCalendar({ edition, getTeamColor, t, lang }) {
   const [selectedDate, setSelectedDate] = useState('all');
@@ -9,6 +10,7 @@ function PublicCalendar({ edition, getTeamColor, t, lang }) {
 
   const matches = edition.matches || [];
   const teams = edition.teams || [];
+  const lookup = useMemo(() => buildTeamLookup(edition.teams), [edition.teams]);
 
   const dateOptions = useMemo(() => {
     const dates = new Set(matches.map(m => matchDate(m)).filter(Boolean));
@@ -129,10 +131,15 @@ function PublicCalendar({ edition, getTeamColor, t, lang }) {
                 <span className="round-match-count">{g.matches.length} {t.matchesToPlay}</span>
               </div>
               <div className="matches-grid">
-                {g.matches.map(m => (
-                  <div key={m.id} className="schedule-match-card">
+                {g.matches.map(m => {
+                  // A team withdrew: the match stays visible but disabled.
+                  const isVoid = isVoidMatch(m, lookup);
+                  return (
+                  <div key={m.id} className={`schedule-match-card${isVoid ? ' is-void' : ''}`} aria-disabled={isVoid || undefined} title={isVoid ? t.voidMatch : undefined}>
                     <div className="match-top-meta">
-                      <span className="status-pill scheduled">{t.scheduledBadge}</span>
+                      {isVoid
+                        ? <span className="status-pill void">{t.voidMatchShort}</span>
+                        : <span className="status-pill scheduled">{t.scheduledBadge}</span>}
                       <span className="pitch-info">
                         <MapPin size={12} /> {m.pitch || 'Mensa CCT Morego'}
                       </span>
@@ -153,11 +160,12 @@ function PublicCalendar({ edition, getTeamColor, t, lang }) {
                     <div className="match-bottom-bar">
                       <div className="timing-info">
                         <Clock size={13} />
-                        <span>{hasDate(m) ? formatDateLabel(matchDate(m), lang) : t.noDateLabel}{m.time ? ` · ${m.time}` : ''}</span>
+                        <span>{isVoid ? t.voidMatch : <>{hasDate(m) ? formatDateLabel(matchDate(m), lang) : t.noDateLabel}{m.time ? ` · ${m.time}` : ''}</>}</span>
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}

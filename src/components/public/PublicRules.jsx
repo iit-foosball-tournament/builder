@@ -140,6 +140,12 @@ function PublicRules({ lang, setLang, t }) {
                   <strong>Vantaggi (No Pareggio):</strong> Sul punteggio di 9-9, la partita prosegue ai vantaggi: per vincere l'incontro una squadra dovrà <strong>staccare l'avversaria di 2 gol di scarto</strong> (es. 11-9, 12-10, 13-11, ecc.). Non sono previsti pareggi nella fase finale.
                 </p>
               </div>
+
+              <h4 className="mt-3">Squadre ritirate o escluse dalla fase finale:</h4>
+              <ul className="rules-list">
+                <li><strong>Squadra ritirata:</strong> i risultati già giocati restano validi per tutte le squadre; le partite rimanenti non si disputano. La squadra è mostrata in grigio in fondo alla classifica.</li>
+                <li><strong>Squadra "Fuori playoff":</strong> continua a giocare il girone con punti validi e mantiene la sua posizione, ma non partecipa alla fase finale (ad es. perché non sarà disponibile). Il suo posto playoff passa alla prima squadra qualificabile successiva.</li>
+              </ul>
             </div>
           </div>
 
@@ -345,6 +351,12 @@ function PublicRules({ lang, setLang, t }) {
                   <strong>Advantage Rule (No Draws):</strong> At 9-9, the match continues under the advantage rule: to win, a team must <strong>lead by 2 goals</strong> (e.g., 11-9, 12-10). No draws in knockout stage.
                 </p>
               </div>
+
+              <h4 className="mt-3">Withdrawn teams and teams excluded from the final stage:</h4>
+              <ul className="rules-list">
+                <li><strong>Withdrawn team:</strong> results already played remain valid for every team; its remaining matches are not played. The team is shown greyed out at the bottom of the standings.</li>
+                <li><strong>"No playoffs" team:</strong> keeps playing the group stage with valid points and keeps its position, but will not take part in the final stage (e.g. because it will not be available). Its playoff spot goes to the next eligible team.</li>
+              </ul>
             </div>
           </div>
 

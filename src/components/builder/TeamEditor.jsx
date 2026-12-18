@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Users, Plus, Trash2, Camera, Upload } from 'lucide-react';
 import { supabase } from '../../supabase';
 import { resolveTeamPhoto } from '../../tournamentData';
+import { isWithdrawn } from '../../standings';
 import PhotoWithFallback from '../PhotoWithFallback';
 
 function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploadPhoto }) {
@@ -10,6 +11,7 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
   const [player1, setPlayer1] = useState('');
   const [player2, setPlayer2] = useState('');
   const [searchFilter, setSearchFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [uploadingTeamId, setUploadingTeamId] = useState('');
   const [photoError, setPhotoError] = useState('');
 
@@ -42,12 +44,19 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
     }
   };
 
+  const withdrawnCount = teams.filter(isWithdrawn).length;
+  const ineligibleCount = teams.filter(t => !isWithdrawn(t) && t.playoffEligible === false).length;
+
   // Filtered teams list
-  const filteredTeams = teams.filter(t => 
-    t.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (t.player1 || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (t.player2 || '').toLowerCase().includes(searchFilter.toLowerCase())
-  );
+  const filteredTeams = teams.filter(t => {
+    const matchesSearch = t.name.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      (t.player1 || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
+      (t.player2 || '').toLowerCase().includes(searchFilter.toLowerCase());
+    if (!matchesSearch) return false;
+    if (statusFilter === 'withdrawn') return isWithdrawn(t);
+    if (statusFilter === 'ineligible') return !isWithdrawn(t) && t.playoffEligible === false;
+    return true;
+  });
 
   return (
     <div className="team-editor-container">
@@ -116,17 +125,28 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
         </div>
       </div>
 
-      {/* Search Bar for Teams */}
-      <div className="search-bar-wrap mb-3" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      {/* Search & Status Filter Bar for Teams */}
+      <div className="search-bar-wrap mb-3" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
         <input 
           type="text" 
           placeholder="Cerca squadra o giocatore..."
           value={searchFilter}
           onChange={e => setSearchFilter(e.target.value)}
-          style={{ maxWidth: '400px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+          style={{ maxWidth: '340px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
         />
+        <div className="team-filter-pills" role="group" aria-label="Filtro stato partecipazione">
+          <button type="button" className={`team-filter-pill ${statusFilter === 'all' ? 'active' : ''}`} onClick={() => setStatusFilter('all')}>
+            Tutte ({teams.length})
+          </button>
+          <button type="button" className={`team-filter-pill ${statusFilter === 'ineligible' ? 'active' : ''}`} onClick={() => setStatusFilter('ineligible')}>
+            Fuori playoff ({ineligibleCount})
+          </button>
+          <button type="button" className={`team-filter-pill ${statusFilter === 'withdrawn' ? 'active' : ''}`} onClick={() => setStatusFilter('withdrawn')}>
+            Ritirate ({withdrawnCount})
+          </button>
+        </div>
         <span className="text-muted font-semibold">
-          Squadre presenti: {filteredTeams.length} di {teams.length}
+          Squadre visibili: {filteredTeams.length} di {teams.length}
         </span>
       </div>
 
@@ -134,9 +154,22 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
 
       {/* Teams Grid with Photo Uploaders */}
       <div className="admin-teams-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 350px), 1fr))', gap: '16px' }}>
-        {filteredTeams.map((t, idx) => (
-          <div key={t.id || idx} className="card team-admin-card" style={{ borderLeft: `6px solid ${t.logoColor || '#3b82f6'}` }}>
+        {filteredTeams.map((t, idx) => {
+          const withdrawn = isWithdrawn(t);
+          const ineligible = !withdrawn && t.playoffEligible === false;
+          return (
+          <div
+            key={t.id || idx}
+            className={`card team-admin-card${withdrawn ? ' is-withdrawn' : ''}${ineligible ? ' is-ineligible' : ''}`}
+            style={{ borderLeft: `6px solid ${withdrawn ? '#94a3b8' : t.logoColor || '#3b82f6'}` }}
+          >
             <div className="card-body">
+              {(withdrawn || ineligible) && (
+                <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+                  {withdrawn && <span className="participation-badge is-withdrawn" style={{ marginLeft: 0 }}>Ritirata</span>}
+                  {ineligible && <span className="participation-badge is-ineligible" style={{ marginLeft: 0 }}>Fuori playoff</span>}
+                </div>
+              )}
               {/* Photo Area */}
               <div style={{ display: 'flex', gap: '14px', marginBottom: '14px', alignItems: 'center' }}>
                 <div style={{ position: 'relative', width: '90px', height: '90px', flexShrink: 0, borderRadius: '8px', overflow: 'hidden', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -221,6 +254,51 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
                 </div>
               </div>
 
+              {/* Tournament participation: withdrawn / excluded from the final stage */}
+              <fieldset style={{ marginTop: '12px', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <legend style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', padding: '0 4px' }}>Partecipazione al torneo</legend>
+                <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '12px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={isWithdrawn(t)}
+                    onChange={(e) => onUpdateTeam(t.id, { status: e.target.checked ? 'withdrawn' : undefined })}
+                  />
+                  <span>
+                    <strong>Ritirata dal torneo</strong>
+                    <span style={{ display: 'block', color: '#64748b', fontSize: '11px' }}>
+                      Grigia e in fondo alla classifica; i risultati già giocati restano validi, le partite da giocare vengono annullate.
+                    </span>
+                  </span>
+                </label>
+                <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '12px', cursor: isWithdrawn(t) ? 'not-allowed' : 'pointer', opacity: isWithdrawn(t) ? 0.5 : 1 }}>
+                  <input
+                    type="checkbox"
+                    checked={t.playoffEligible === false}
+                    disabled={isWithdrawn(t)}
+                    onChange={(e) => onUpdateTeam(t.id, { playoffEligible: e.target.checked ? false : undefined })}
+                  />
+                  <span>
+                    <strong>Esclusa dalla fase finale</strong>
+                    <span style={{ display: 'block', color: '#64748b', fontSize: '11px' }}>
+                      Continua a giocare il girone con punti validi, ma non occupa un posto playoff: si qualifica la squadra successiva.
+                    </span>
+                  </span>
+                </label>
+                {(isWithdrawn(t) || t.playoffEligible === false) && (
+                  <div>
+                    <label style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b' }}>Nota pubblica (facoltativa):</label>
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={t.statusNote || ''}
+                      placeholder="Es. Non disponibile per la fase finale"
+                      onChange={(e) => onUpdateTeam(t.id, { statusNote: e.target.value || undefined })}
+                      style={{ width: '100%', fontSize: '12px', padding: '6px' }}
+                    />
+                  </div>
+                )}
+              </fieldset>
+
               {/* Actions Footer */}
               <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
                 <button 
@@ -237,7 +315,8 @@ function TeamEditor({ teams = [], onAddTeam, onDeleteTeam, onUpdateTeam, onUploa
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

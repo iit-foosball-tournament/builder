@@ -22,6 +22,7 @@ import {
   uploadTeamPhoto
 } from './tournamentData';
 import { initialTournamentState, tournamentDraftReducer } from './tournamentDraft';
+import { computeStandings } from './standings';
 import PublicHome from './components/public/PublicHome';
 import PublicCalendar from './components/public/PublicCalendar';
 import PublicResults from './components/public/PublicResults';
@@ -249,10 +250,42 @@ function App() {
     return () => { active = false; };
   }, [isBuilder, session]);
 
+  const demoParam = import.meta.env.DEV
+    && !isBuilder
+    && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('demo')
+    : null;
+  const demoIneligibleCount = demoParam && /^\d+$/.test(demoParam) ? Math.max(0, Number(demoParam)) : 0;
+  const isDemoPreview = demoIneligibleCount > 0;
+
   const currentEdition = useMemo(() => {
     const visible = isBuilder ? dataState.editions : dataState.savedEditions;
-    return visible[activeEditionYear] || { name: '', teams: [], matches: [] };
-  }, [dataState, activeEditionYear, isBuilder]);
+    const base = visible[activeEditionYear] || { name: '', teams: [], matches: [] };
+    if (!isDemoPreview || !Array.isArray(base.teams) || base.teams.length === 0) return base;
+    const teams = base.teams.map(t => ({ ...t }));
+    const gone = teams.find(t => /tigrillas/i.test(t.name)) || teams[teams.length - 1];
+    if (gone) gone.status = 'withdrawn';
+    // Flag FC PRESI A CASO first, then (if ?demo=N with N>1) the highest-ranked active teams.
+    let remaining = demoIneligibleCount;
+    const fc = teams.find(t => t !== gone && /presi a caso/i.test(t.name));
+    if (fc && remaining > 0) {
+      fc.playoffEligible = false;
+      fc.statusNote = fc.statusNote || 'Non potrà giocare la fase finale.';
+      remaining -= 1;
+    }
+    if (remaining > 0) {
+      const ranked = computeStandings(teams, base.matches || []);
+      for (const row of ranked) {
+        if (remaining <= 0) break;
+        const target = teams.find(t => t.name === row.name);
+        if (!target || target === gone || target.playoffEligible === false) continue;
+        target.playoffEligible = false;
+        target.statusNote = target.statusNote || 'Esclusa nella simulazione locale.';
+        remaining -= 1;
+      }
+    }
+    return { ...base, teams };
+  }, [dataState, activeEditionYear, isBuilder, isDemoPreview, demoIneligibleCount]);
 
   // Helper to resolve team name and color
   const getTeamName = (teamIdOrName) => {
@@ -271,101 +304,11 @@ function App() {
     return found?.logoColor || '#3b82f6';
   };
 
-  // Official Standings Calculation
-  const standings = useMemo(() => {
-    const teams = currentEdition.teams || [];
-    const matches = currentEdition.matches || [];
-
-    const map = {};
-    teams.forEach(t => {
-      map[t.name.toLowerCase()] = {
-        ...t,
-        played: 0,
-        won: 0,
-        drawn: 0,
-        lost: 0,
-        gf: 0,
-        ga: 0,
-        gd: 0,
-        points: 0
-      };
-    });
-
-    matches.forEach(m => {
-      if (m.status === 'played' && m.score1 !== null && m.score2 !== null) {
-        const s1 = parseInt(m.score1, 10);
-        const s2 = parseInt(m.score2, 10);
-        if (isNaN(s1) || isNaN(s2)) return;
-
-        const t1 = map[m.team1.toLowerCase()];
-        const t2 = map[m.team2.toLowerCase()];
-
-        if (t1 && t2) {
-          t1.played += 1;
-          t2.played += 1;
-          t1.gf += s1;
-          t1.ga += s2;
-          t2.gf += s2;
-          t2.ga += s1;
-
-          if (s1 > s2) {
-            t1.won += 1;
-            t1.points += 3;
-            t2.lost += 1;
-          } else if (s2 > s1) {
-            t2.won += 1;
-            t2.points += 3;
-            t1.lost += 1;
-          } else {
-            t1.drawn += 1;
-            t1.points += 1;
-            t2.drawn += 1;
-            t2.points += 1;
-          }
-        }
-      }
-    });
-
-    const list = Object.values(map);
-    list.forEach(t => {
-      t.gd = t.gf - t.ga;
-    });
-
-    const getH2HDiff = (teamA, teamB) => {
-      let ptsA = 0;
-      let ptsB = 0;
-      let gdA = 0;
-      matches.forEach(m => {
-        if (m.status === 'played' && m.score1 !== null && m.score2 !== null) {
-          const matchT1 = m.team1.toLowerCase();
-          const matchT2 = m.team2.toLowerCase();
-          const nameA = teamA.name.toLowerCase();
-          const nameB = teamB.name.toLowerCase();
-
-          if ((matchT1 === nameA && matchT2 === nameB) || (matchT1 === nameB && matchT2 === nameA)) {
-            const s1 = parseInt(m.score1, 10);
-            const s2 = parseInt(m.score2, 10);
-            const sA = matchT1 === nameA ? s1 : s2;
-            const sB = matchT1 === nameA ? s2 : s1;
-            if (sA > sB) ptsA += 3;
-            else if (sB > sA) ptsB += 3;
-            else { ptsA += 1; ptsB += 1; }
-            gdA += (sA - sB);
-          }
-        }
-      });
-      if (ptsA !== ptsB) return ptsA - ptsB;
-      return gdA;
-    };
-
-    return list.sort((a, b) => {
-      if (b.points !== a.points) return b.points - a.points;
-      if (b.gd !== a.gd) return b.gd - a.gd;
-      const h2h = getH2HDiff(a, b);
-      if (h2h !== 0) return -h2h;
-      return b.gf - a.gf;
-    });
-  }, [currentEdition]);
+  // Official Standings Calculation (see standings.js for withdrawn / playoff-ineligible rules)
+  const standings = useMemo(
+    () => computeStandings(currentEdition.teams || [], currentEdition.matches || []),
+    [currentEdition]
+  );
 
   const handleTabChange = (tab) => {
     if (invitation || needsPasswordSetup) return;
@@ -615,6 +558,23 @@ function App() {
       ) : (
         /* ==================== PUBLIC SITE VIEW ==================== */
         <main className="public-content-wrap">
+          {isDemoPreview && (
+            <div className="cloud-fallback-banner" role="status" style={{ background: '#fffbeb', borderColor: '#fcd34d', color: '#92400e', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              <span>
+                Anteprima locale demo ({demoIneligibleCount} fuori playoff + 1 squadra ritirata simulate solo nel browser, nessuna modifica su Supabase).
+              </span>
+              <button
+                className="cta-btn outline-btn btn-sm"
+                onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('demo');
+                  window.location.href = url.toString();
+                }}
+              >
+                Mostra dati reali
+              </button>
+            </div>
+          )}
           {supabase && dataLoadError && (
             <div className="cloud-fallback-banner" role="status">
               {dataSource === 'cloud' ? 'Aggiornamento non riuscito: mostro gli ultimi dati letti.' : 'Dati cloud non disponibili: mostro la copia locale.'}

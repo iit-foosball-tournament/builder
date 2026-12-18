@@ -1,17 +1,31 @@
 import { Fragment } from 'react';
 import { Calendar, Trophy, Clock, MapPin, Mail, ChevronRight, Award, Flame } from 'lucide-react';
-import { formatDateLabel, matchDate, hasDate, sortByDate, matchRoundLabel } from '../../roundDates';
+import { formatDateLabel, matchDate, hasDate, sortByDate, sortByDateDesc, matchRoundLabel } from '../../roundDates';
+import { PLAYOFF_SPOTS, buildTeamLookup, isVoidMatch } from '../../standings';
 
 function PublicHome({ edition, standings = [], onNavigateTab, t, lang }) {
   const matches = edition.matches || [];
 
-  const scheduledMatches = matches.filter(m => m.status === 'scheduled');
+  const lookup = buildTeamLookup(edition.teams);
+  // Matches that will not be played (a team withdrew) are not "upcoming".
+  const scheduledMatches = matches.filter(m => m.status === 'scheduled' && !isVoidMatch(m, lookup));
   const playedMatches = matches.filter(m => m.status === 'played');
 
   // Upcoming: dated matches first (oldest first, even if already past), then undated.
   const nextMatches = sortByDate(scheduledMatches).slice(0, 6);
-  const recentResults = [...playedMatches].reverse().slice(0, 6);
-  const topTeams = standings.slice(0, 10);
+  // Recent results: dated played matches newest-first (regardless of round number).
+  const recentResults = sortByDateDesc(playedMatches).slice(0, 6);
+  // Rows carry qualifies/position from computeStandings; plain team lists fall back to the top 8.
+  const rows = standings.map((row, idx) => ({
+    ...row,
+    qualifies: row.qualifies ?? idx < PLAYOFF_SPOTS,
+    position: row.position === undefined ? idx + 1 : row.position
+  }));
+  let cutoffIdx = -1;
+  rows.forEach((row, idx) => { if (row.qualifies) cutoffIdx = idx; });
+  // Always show the whole qualification zone plus at least one row below the cutoff when available.
+  const topTeams = rows.slice(0, Math.max(10, cutoffIdx + 2));
+  const hasIneligible = topTeams.some(row => row.playoffIneligible);
 
   return (
     <div className="home-dashboard">
@@ -71,7 +85,7 @@ function PublicHome({ edition, standings = [], onNavigateTab, t, lang }) {
           <div className="grid-card-header">
             <div className="header-title">
               <Trophy size={20} className="text-warning" />
-              <h3>{t.topStandingsTitle}</h3>
+              <h3>{topTeams.length > 10 ? t.topStandingsTitle.replace('10', String(topTeams.length)) : t.topStandingsTitle}</h3>
             </div>
             <button className="link-button" onClick={() => onNavigateTab('standings')}>
               {t.viewAll} <ChevronRight size={16} />
@@ -94,13 +108,26 @@ function PublicHome({ edition, standings = [], onNavigateTab, t, lang }) {
                 <tbody>
                   {topTeams.map((team, idx) => (
                     <Fragment key={team.id || idx}>
-                      <tr className={idx < 8 ? 'playoff-zone-row' : ''}>
+                      <tr className={[
+                        team.qualifies ? 'playoff-zone-row' : '',
+                        team.playoffIneligible ? 'is-ineligible' : '',
+                        team.withdrawn ? 'is-withdrawn' : ''
+                      ].filter(Boolean).join(' ')}>
                         <td>
-                          <span className={`pos-badge pos-${idx + 1}`}>{idx + 1}</span>
+                          {team.position === null
+                            ? <span className="pos-badge pos-withdrawn">–</span>
+                            : <span className={`pos-badge pos-${team.position}`}>{team.position}</span>}
                         </td>
                         <td className="text-left font-bold team-cell">
                           <span className="team-color-dot" style={{ backgroundColor: team.logoColor }}></span>
-                          {team.name}
+                          <span className="mini-team-name">
+                            {team.name}
+                            {team.playoffIneligible && (
+                              <span className="participation-badge is-ineligible" title={team.statusNote || t.playoffIneligibleExplain}>
+                                {t.playoffIneligibleBadge}
+                              </span>
+                            )}
+                          </span>
                         </td>
                         <td>{team.played || 0}</td>
                         <td>{team.won || 0}</td>
@@ -108,7 +135,7 @@ function PublicHome({ edition, standings = [], onNavigateTab, t, lang }) {
                         <td>{team.lost || 0}</td>
                         <td className="points-cell">{team.points || 0}</td>
                       </tr>
-                      {idx === 7 && topTeams.length > 8 && (
+                      {idx === cutoffIdx && topTeams.length > idx + 1 && (
                         <tr className="cutoff-divider-row">
                           <td colSpan={7}>
                             <div className="cutoff-line-label">
@@ -127,6 +154,12 @@ function PublicHome({ edition, standings = [], onNavigateTab, t, lang }) {
             <div className="playoff-info-note">
               <Award size={14} /> {t.topEightNote}
             </div>
+            {hasIneligible && (
+              <div className="playoff-info-note is-ineligible-note">
+                <span className="participation-badge is-ineligible legend-badge">{t.playoffIneligibleBadge}</span>
+                <span>{t.legendIneligible}</span>
+              </div>
+            )}
           </div>
         </div>
 
