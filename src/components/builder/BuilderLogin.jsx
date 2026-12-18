@@ -6,6 +6,8 @@ function BuilderLogin({ client, checkingSession = false, notice = '' }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [recoverySent, setRecoverySent] = useState(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -28,6 +30,29 @@ function BuilderLogin({ client, checkingSession = false, notice = '' }) {
       setError('Connessione non riuscita. Controlla la rete e riprova.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleForgotPassword = async (event) => {
+    event.preventDefault();
+    setRecoverySent(false);
+    const address = email.trim();
+    if (!address) {
+      setError('Inserisci prima la tua email per richiedere il recupero.');
+      setRecoveryBusy(false);
+      return;
+    }
+    setError('');
+    setRecoveryBusy(true);
+    try {
+      const { error: resetError } = await client.auth.resetPasswordForEmail(address);
+      if (resetError) throw resetError;
+      setPassword('');
+    } catch {
+      // Never reveal whether the address is registered (anti-enumeration).
+    } finally {
+      setRecoveryBusy(false);
+      setRecoverySent(true);
     }
   };
 
@@ -67,6 +92,19 @@ function BuilderLogin({ client, checkingSession = false, notice = '' }) {
               {busy ? <LoaderCircle size={16} className="spin" /> : <KeyRound size={16} />}
               {busy ? 'Accesso in corso…' : 'Accedi'}
             </button>
+            <button
+              type="button"
+              className="builder-forgot-link"
+              onClick={handleForgotPassword}
+              disabled={busy || recoveryBusy}
+            >
+              {recoveryBusy ? 'Invio in corso…' : 'Password dimenticata?'}
+            </button>
+            {recoverySent && (
+              <p className="builder-recovery-ok" role="status">
+                Se l'indirizzo è registrato riceverai un link per reimpostare la password. Controlla anche la cartella dello spam.
+              </p>
+            )}
           </form>
         )}
         <p className="builder-access-footnote">Gli account vengono abilitati dal responsabile del torneo.</p>

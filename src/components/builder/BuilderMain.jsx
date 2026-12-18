@@ -13,6 +13,7 @@ import TeamEditor from './TeamEditor';
 import MatchEditor from './MatchEditor';
 import KnockoutEditor from './KnockoutEditor';
 import ColleagueGuide from './ColleagueGuide';
+import { applyTeamUpdate } from '../../teamRename';
 
 function BuilderMain({
   editions,
@@ -52,10 +53,7 @@ function BuilderMain({
   };
 
   const handleUpdateTeam = (teamId, patch) => {
-    onUpdateEdition(edition => ({
-      ...edition,
-      teams: edition.teams.map(team => team.id === teamId ? { ...team, ...patch } : team)
-    }));
+    onUpdateEdition(edition => applyTeamUpdate(edition, teamId, patch));
   };
 
   const handleUpdateMatch = (matchId, patch) => {
